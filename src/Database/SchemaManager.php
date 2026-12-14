@@ -31,7 +31,7 @@ final class SchemaManager
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 CONSTRAINT uq_enrolments_email_course UNIQUE (email, course_code),
-                CONSTRAINT chk_enrolments_dates CHECK (ends_at >= starts_at)
+                CONSTRAINT chk_enrolments_dates CHECK (ends_at > starts_at)
             )
             SQL,
             <<<'SQL'

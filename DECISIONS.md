@@ -34,3 +34,8 @@
 - **Ambiguity:** The brief requires normalising names (for display) and emails (as identity key) without specifying exact casing/whitespace rules (e.g., handling apostrophes like `O'Brien`, hyphens, internal multiple spaces, or `course_code` casing/whitespace).
 - **Decision:**
 - **Rationale:**
+
+## 8. `ends_before_start` Boundary (`ends_at > starts_at`)
+- **Ambiguity:** Whether a zero-duration enrolment (`ends_at == starts_at`) is valid or should be rejected.
+- **Decision:** Enforce `CHECK (ends_at > starts_at)` in the database and reject any row where `ends_at <= starts_at` as `ends_before_start`.
+- **Rationale:** Zero-duration enrolments are invalid in a course-enrolment domain; requiring `ends_at` to be strictly after `starts_at` prevents meaningless empty intervals.
