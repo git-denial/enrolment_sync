@@ -12,18 +12,18 @@
 
 ## 3. Rule 1 (File Is Source of Truth) vs. Rule 2 (Never Regress Data) — Stale File Row vs. Newer DB Row
 - **Ambiguity:** Rule 1 states that after import the DB matches the file, while Rule 2 states that if a row's `source_updated_at` is older than what is stored, the stored value must be kept.
-- **Decision:**
-- **Rationale:**
+- **Decision:** Rule 2 takes precedence (`skip` with reason `stale_source` when `file.source_updated_at < db.source_updated_at`), preserving the stored DB row. When `file.source_updated_at >= db.source_updated_at`, compare normalised fields (`first_name`, `last_name`, `role`, `starts_at`, `ends_at`, `status`, `notes`): update if any differ, otherwise mark `unchanged`.
+- **Rationale:** Prevents older upstream exports from regressing newer corrections already recorded in PostgreSQL while keeping re-imports idempotent.
 
 ## 4. Database Rows Absent from the Imported File
 - **Ambiguity:** Rule 1 ("after import, DB matches the file") could imply deleting or suspending existing DB rows not present in the CSV, or leaving them untouched if CSVs can be partial/incremental exports.
-- **Decision:**
-- **Rationale:**
+- **Decision:**  Don't delete DB data that don't exist in the imported CSV.
+- **Rationale:** Imported CSV may represent a single faculty, subset, or corrected `rejects.csv` re-upload; deleting or suspending absent rows would cause unintended data loss.
 
 ## 5. `duplicate_in_file` vs. `stale_source` Ordering
-- **Ambiguity:** The evaluation order lists (2) `duplicate_in_file` ("later row with same email+course+role as an earlier row; first occurrence wins, later is skipped") before (3) `stale_source` ("same, but the later row's `source_updated_at` is older; skipped"). If step 2 matches all duplicate `email+course+role` rows unconditionally, step 3 would never trigger for in-file duplicates.
-- **Decision:**
-- **Rationale:**
+- **Ambiguity:** The specification lists the evaluation order as (2) `duplicate_in_file` ("later row with same `email+course+role` as an earlier row; first occurrence wins, later is skipped") followed by (3) `stale_source` ("same, but the later row's `source_updated_at` is older; skipped"), without specifying whether those two rules act as a strict first-match `if/elseif` pipeline or whether the more specific condition takes precedence. For example, if line 3 has `source_updated_at=2026-03-10` and line 7 (same email, course, and role) has `source_updated_at=2026-02-20`, a strict pipeline assigns `duplicate_in_file` (leaving `stale_source` unreachable for in-file duplicates, including on empty-DB dry runs), whereas specificity-first assigns `stale_source`. Both produce the same `skip` action and identical database state, but emit different `reason` strings in JSON output.
+- **Decision:** Specificity wins for in-file duplicates with the same `email+course+role`: the first occurrence wins; any later duplicate with a strictly older `source_updated_at` is classified as `stale_source`, and any later duplicate with an equal or newer `source_updated_at` is classified as `duplicate_in_file` (still skipped).
+- **Rationale:** Rule 3's phrasing ("same, but the later row's `source_updated_at` is older") explicitly describes a narrower subset of Rule 2. Checking `stale_source` before falling back to `duplicate_in_file` keeps both reason codes reachable and meaningful (especially during empty-DB `--dry-run` checks) while preserving first-occurrence-wins semantics.
 
 ## 6. `Pacific/Auckland` DST Gaps and Overlaps
 - **Ambiguity:** Input timestamps have no UTC offsets and represent local `Pacific/Auckland` time. Spring-forward DST transitions create non-existent local times (e.g., `02:30` on transition day), and fall-back transitions create ambiguous local times that occur twice.
