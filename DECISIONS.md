@@ -27,13 +27,13 @@
 
 ## 6. `Pacific/Auckland` DST Gaps and Overlaps
 - **Ambiguity:** Input timestamps have no UTC offsets and represent local `Pacific/Auckland` time. Spring-forward DST transitions create non-existent local times (e.g., `02:30` on transition day), and fall-back transitions create ambiguous local times that occur twice.
-- **Decision:**
-- **Rationale:**
+- **Decision:** Parse local timestamps using PHP's `DateTimeZone('Pacific/Auckland')` with `createFromFormat` + strict round-trip verification (`$parsed->format($format) === $trimmed`), rejecting non-existent spring-forward gap times as `bad_date`, resolving ambiguous fall-back times deterministically via PHP's `DateTimeZone` rules, and converting all valid instants to `UTC`.
+- **Rationale:** PHP's `DateTimeImmutable` silently shifts non-existent spring-forward local times forward by an hour instead of failing. Round-trip verification prevents silent data corruption on invalid gap timestamps while relying on standard IANA `tzdata` rules for valid DST offsets and repeatable fall-back resolution.
 
 ## 7. Name, Email, and Course Code Normalisation
 - **Ambiguity:** The brief requires normalising names (for display) and emails (as identity key) without specifying exact casing/whitespace rules (e.g., handling apostrophes like `O'Brien`, hyphens, internal multiple spaces, or `course_code` casing/whitespace).
-- **Decision:**
-- **Rationale:**
+ **Decision:** Trim and lowercase `email`; trim, collapse internal whitespace, and segment-title-case `first_name`/`last_name` across spaces, hyphens (`-`), and apostrophes (`'`) (e.g., `o'BRIEN` → `O'Brien`, `jean-luc` → `Jean-Luc`); strip whitespace and uppercase `course_code`; trim and lowercase `role`/`status`; trim `notes` with empty strings stored as `null`.
+- **Rationale:** Data comes from multiple exporting systems with inconsistent formatting. Deterministic normalisation guarantees that `USER15@EXAMPLE.COM` and `user15@example.com` map to the same identity key, names like `O'Brien` display cleanly instead of `O'brien`, and re-importing inconsistently cased exports remains idempotent.
 
 ## 8. `ends_before_start` Boundary (`ends_at > starts_at`)
 - **Ambiguity:** Whether a zero-duration enrolment (`ends_at == starts_at`) is valid or should be rejected.
