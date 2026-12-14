@@ -204,7 +204,7 @@ final class ImportEngineTest extends TestCase
 
         $summary = $this->engine->execute($csvPath, false);
 
-        echo memory_get_peak_usage(true) / 1048576, " MB\n";
+        //echo memory_get_peak_usage(true) / 1048576, " MB\n";
 
         self::assertSame(200000, $summary->totalRows);
         self::assertSame(200000, $summary->created);
