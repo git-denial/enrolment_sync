@@ -7,10 +7,6 @@ LLM for scaffolding, architecture planning, and test boilerplate.
 
 ## Where AI Output Was Wrong / Needed Correcting
 
-### Missing `.phpunit.result.cache` in the initial `.gitignore`
-- **How I caught it:** Via `git status` after running `composer test`
-- **Fix:** Add `.phpunit.result.cache` to .gitignore
-
 ### CONSTRAINT chk_enrolments_dates did not check ends_at == starts_at
 - **How I caught it: Manual review
 - **Fix:** In src/Database/SchemaManager.php, change CONSTRAINT chk_enrolments_dates CHECK (ends_at >= starts_at) to CONSTRAINT chk_enrolments_dates CHECK (ends_at > starts_at)
