@@ -14,3 +14,5 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 COPY docker/php/php.ini /usr/local/etc/php/conf.d/99-app.ini
 
 WORKDIR /app
+
+RUN git config --system --add safe.directory /app
