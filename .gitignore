@@ -10,6 +10,7 @@ composer.phar
 .php-cs-fixer.cache
 .phpstan.cache/
 /coverage/
+.phpunit.result.cache
 
 # Node / TypeScript / Vite
 node_modules/
