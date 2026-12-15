@@ -1,5 +1,5 @@
 ## Tools Used
-LLM for scaffolding, architecture planning, SQL staging queries, frontend boilerplate, test cases, README, and adversarial review.
+Multiple LLM from different providers are used for scaffolding, architecture planning, SQL staging queries, frontend boilerplate, test cases, README, and adversarial review.
 
 ## Where AI Helped
 - **Initial environment & containerization:** Setting up `docker/php/Dockerfile` (`php:8.4-cli` with `pdo_pgsql` and `composer`), `php.ini` (`memory_limit=128M`), `composer.json`, and `phpunit.xml`.
