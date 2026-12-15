@@ -51,6 +51,30 @@ final class RowValidator
             }
         }
 
+        $firstName = $this->normaliser->normaliseName($trimmed['first_name']);
+        if (mb_strlen($firstName, 'UTF-8') > 255) {
+            $recordFailure(
+                ReasonCode::FieldTooLong,
+                'first_name exceeds maximum length of 255 characters',
+            );
+        }
+
+        $lastName = $this->normaliser->normaliseName($trimmed['last_name']);
+        if (mb_strlen($lastName, 'UTF-8') > 255) {
+            $recordFailure(
+                ReasonCode::FieldTooLong,
+                'last_name exceeds maximum length of 255 characters',
+            );
+        }
+
+        $courseCode = $this->normaliser->normaliseCourseCode($trimmed['course_code']);
+        if (mb_strlen($courseCode, 'UTF-8') > 64) {
+            $recordFailure(
+                ReasonCode::FieldTooLong,
+                'course_code exceeds maximum length of 64 characters',
+            );
+        }
+
         $email = $this->normaliser->normaliseEmail($trimmed['email']);
         if ($email !== '' && (strlen($email) > 320 || filter_var($email, FILTER_VALIDATE_EMAIL) === false)) {
             $recordFailure(ReasonCode::InvalidEmail, sprintf('Invalid email address: %s', $trimmed['email']));

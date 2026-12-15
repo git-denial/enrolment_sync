@@ -23,3 +23,7 @@ Multiple LLM from different providers are used for scaffolding, architecture pla
 ### 4. Added extra `ReasonCode` values outside the brief's allowed set
 - **How I caught it:** Cross-checking `src/Import/ReasonCode.php`, `src/Import/RowValidator.php`, and the UI filter options against the exact 8 reason codes listed in the briefing (`ok`, `invalid_email`, `missing_field`, `bad_date`, `ends_before_start`, `role_conflict_in_file`, `stale_source`, `duplicate_in_file`).
 - **Fix:** Removed `invalid_role` and `invalid_status` from `ReasonCode` (and avoided adding `field_too_long`), mapped invalid enum and max-length failures in `RowValidator` to `ReasonCode::MissingField` while keeping the specific message in `error_detail`, updated `web/src/types.ts` and `web/src/App.tsx`, and documented the decision in `DECISIONS.md`.
+
+### 5. Missing max-length check on `first_name` (255), `last_name` (255), `course_code` (64)
+- **How I caught it:** Auditing `src/Import/RowValidator.php` against the `VARCHAR` column limits in `SchemaManager.php` and `_staging_enrolments`, noticing that only `email` (`320`) was length-checked—so an oversized name or course code in a dirty CSV would crash the batch insert in PostgreSQL instead of skipping the row.
+- **Fix:** Added `mb_strlen` checks on the normalised `first_name` (`<= 255`), `last_name` (`<= 255`), and `course_code` (`<= 64`) in `src/Import/RowValidator.php` (classified as `ReasonCode::MissingField` with the field limit detail in `error_detail`).
