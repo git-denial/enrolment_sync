@@ -8,8 +8,6 @@ enum ReasonCode: string
 {
     case MissingField = 'missing_field';
     case InvalidEmail = 'invalid_email';
-    case InvalidRole = 'invalid_role';
-    case InvalidStatus = 'invalid_status';
     case BadDate = 'bad_date';
     case EndsBeforeStart = 'ends_before_start';
     case DuplicateInFile = 'duplicate_in_file';

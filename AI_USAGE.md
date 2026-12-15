@@ -19,3 +19,7 @@ Multiple LLM from different providers are used for scaffolding, architecture pla
 ### 3. `testImports200kRowsWithinMemoryConstraint` did not isolate process memory
 - **How I caught it:** Reviewing the test and noticing `memory_get_peak_usage(true)` inside PHPUnit includes memory allocated by PHPUnit itself and earlier tests, rather than measuring the import command cleanly in isolation (and only tested `execute()`, not `--dry-run --format=json`).
 - **Fix:** Rewrote the test in `tests/Import/ImportEngineTest.php` to execute `php -d memory_limit=32M bin/sync import` in separate subprocesses for both `--dry-run --format=json` and real apply, verifying 200,000 rows succeed well below the `128M` limit.
+
+### 4. Added extra `ReasonCode` values outside the brief's allowed set
+- **How I caught it:** Cross-checking `src/Import/ReasonCode.php`, `src/Import/RowValidator.php`, and the UI filter options against the exact 8 reason codes listed in the briefing (`ok`, `invalid_email`, `missing_field`, `bad_date`, `ends_before_start`, `role_conflict_in_file`, `stale_source`, `duplicate_in_file`).
+- **Fix:** Removed `invalid_role` and `invalid_status` from `ReasonCode` (and avoided adding `field_too_long`), mapped invalid enum and max-length failures in `RowValidator` to `ReasonCode::MissingField` while keeping the specific message in `error_detail`, updated `web/src/types.ts` and `web/src/App.tsx`, and documented the decision in `DECISIONS.md`.

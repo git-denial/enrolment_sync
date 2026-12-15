@@ -39,3 +39,8 @@
 - **Ambiguity:** Whether a zero-duration enrolment (`ends_at == starts_at`) is valid or should be rejected.
 - **Decision:** Enforce `CHECK (ends_at > starts_at)` in the database and reject any row where `ends_at <= starts_at` as `ends_before_start`.
 - **Rationale:** Zero-duration enrolments are invalid in a course-enrolment domain; requiring `ends_at` to be strictly after `starts_at` prevents meaningless empty intervals.
+
+## 9. Invalid `role`/`status` Enums and Oversized Field Reason Codes
+- **Ambiguity:** The brief specifies a fixed set of 8 reason codes (`ok`, `invalid_email`, `missing_field`, `bad_date`, `ends_before_start`, `role_conflict_in_file`, `stale_source`, `duplicate_in_file`) and does not define dedicated codes for invalid `role`/`status` values or strings exceeding column limits (`first_name`/`last_name` > 255, `course_code` > 64).
+- **Decision:** Validate `role` (`student`/`teacher`/`assistant`), `status` (`active`/`suspended`), and column max lengths in `RowValidator`, rejecting failures as `action = skip` with `reason = missing_field` while reporting the exact cause (e.g., `Invalid role: ...`, `first_name exceeds maximum length of 255 characters`) in `error_detail` and `rejects.csv`.
+- **Rationale:** Keeps `--dry-run --format=json` strictly compliant with the 8 specified reason codes, prevents PostgreSQL `CHECK` or `VARCHAR` errors from aborting an entire batch, and preserves clear diagnostics for users.

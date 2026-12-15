@@ -58,12 +58,12 @@ final class RowValidator
 
         $role = $this->normaliser->normaliseEnum($trimmed['role']);
         if ($role !== '' && !in_array($role, self::VALID_ROLES, true)) {
-            $recordFailure(ReasonCode::InvalidRole, sprintf('Invalid role: %s', $trimmed['role']));
+            $recordFailure(ReasonCode::MissingField, sprintf('Invalid role: %s', $trimmed['role']));
         }
 
         $status = $this->normaliser->normaliseEnum($trimmed['status']);
         if ($status !== '' && !in_array($status, self::VALID_STATUSES, true)) {
-            $recordFailure(ReasonCode::InvalidStatus, sprintf('Invalid status: %s', $trimmed['status']));
+            $recordFailure(ReasonCode::MissingField, sprintf('Invalid status: %s', $trimmed['status']));
         }
 
         $startsAt = null;

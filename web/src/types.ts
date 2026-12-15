@@ -4,8 +4,6 @@ export type ReasonCode =
   | 'ok'
   | 'missing_field'
   | 'invalid_email'
-  | 'invalid_role'
-  | 'invalid_status'
   | 'bad_date'
   | 'ends_before_start'
   | 'duplicate_in_file'

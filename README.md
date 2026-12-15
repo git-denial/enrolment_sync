@@ -41,7 +41,7 @@ File Path       ├────────────────────�
 - **MCP `apply_import`** refuses to execute unless passed an unused `approval_token` issued by `preview_import` for the exact same file path and SHA-256 content hash.
 
 ### Classification Evaluation Order & Domain Invariants
-1. **Validation first (`skip`)**: `missing_field`, `invalid_email`, `invalid_role`, `invalid_status`, `bad_date`, `ends_before_start`. Invalid rows take no part in duplicate or role-conflict checks.
+1. **Validation first (`skip`)**: `missing_field` (including invalid `role`/`status` enums or oversized fields), `invalid_email`, `bad_date`, `ends_before_start`. Invalid rows take no part in duplicate or role-conflict checks.
 2. **In-file duplicates (`skip`)**: Same `(email, course_code, role)` — first occurrence wins; later rows are skipped (`stale_source` if strictly older `source_updated_at`, otherwise `duplicate_in_file`).
 3. **In-file role conflicts (`conflict`)**: Same `(email, course_code)` with multiple distinct roles — every occurrence is flagged `role_conflict_in_file` and none are written.
 4. **Database diff (`create` / `update` / `unchanged` / `skip`)**:
