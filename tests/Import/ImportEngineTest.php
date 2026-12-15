@@ -195,20 +195,71 @@ final class ImportEngineTest extends TestCase
         fwrite($fh, "email,first_name,last_name,course_code,role,starts_at,ends_at,status,source_updated_at\n");
 
         $rowTemplate = "user%d@example.com,First,Last,CS101,student,"
-        . "2026-03-01T09:00:00,2026-11-01T17:00:00,active,2026-02-01T08:00:00\n";
+            . "2026-03-01T09:00:00,2026-11-01T17:00:00,active,2026-02-01T08:00:00\n";
 
         for ($i = 1; $i <= 200000; $i++) {
             fwrite($fh, sprintf($rowTemplate, $i));
         }
         fclose($fh);
 
-        $summary = $this->engine->execute($csvPath, false);
+        $binPath = realpath(__DIR__ . '/../../bin/sync');
+        self::assertIsString($binPath);
 
-        //echo memory_get_peak_usage(true) / 1048576, " MB\n";
+        $dryRunJsonPath = tempnam(sys_get_temp_dir(), 'dry_json_');
+        self::assertIsString($dryRunJsonPath);
+        $this->tempFiles[] = $dryRunJsonPath;
 
-        self::assertSame(200000, $summary->totalRows);
-        self::assertSame(200000, $summary->created);
-        self::assertLessThan(128 * 1024 * 1024, memory_get_peak_usage(true));
+        $errPath = tempnam(sys_get_temp_dir(), 'dry_err_');
+        $this->tempFiles[] = $errPath;
+
+        $errPath = tempnam(sys_get_temp_dir(), 'dry_err_');
+        $logPath = tempnam(sys_get_temp_dir(), 'dry_log_');
+
+        $this->tempFiles[] = $errPath;
+        $this->tempFiles[] = $logPath;
+
+        $dryCmd = sprintf(
+            '%s -d memory_limit=32M -d log_errors=1 -d error_log=%s'
+            . ' %s import --file %s --dry-run --format=json > %s 2> %s',
+            escapeshellarg(PHP_BINARY),
+            escapeshellarg($logPath),
+            escapeshellarg($binPath),
+            escapeshellarg($csvPath),
+            escapeshellarg($dryRunJsonPath),
+            escapeshellarg($errPath),
+        );
+        exec($dryCmd, $dryOut, $dryCode);
+
+        $stderr = file_get_contents($errPath) ?: '';
+        $errorLog = file_get_contents($logPath) ?: '';
+
+        self::assertSame(
+            0,
+            $dryCode,
+            sprintf(
+                "Dry-run failed (exit %d).\nSTDERR:\n%s\nPHP ERROR LOG:\n%s",
+                $dryCode,
+                $stderr,
+                $errorLog
+            )
+        );
+
+        $json = file_get_contents($dryRunJsonPath);
+
+        $report = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+        self::assertCount(200_000, $report['rows']);
+
+        $applyCmd = sprintf(
+            '%s -d memory_limit=32M %s import --file %s --format=text',
+            escapeshellarg(PHP_BINARY),
+            escapeshellarg($binPath),
+            escapeshellarg($csvPath),
+        );
+        exec($applyCmd, $applyOut, $applyCode);
+        self::assertSame(0, $applyCode);
+
+        $count = (int) $this->pdo->query('SELECT COUNT(*) FROM enrolments')->fetchColumn();
+        self::assertSame(200000, $count);
     }
 
     private function writeTempCsv(string $contents): string
