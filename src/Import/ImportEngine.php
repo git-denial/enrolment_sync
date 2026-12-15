@@ -153,12 +153,12 @@ final class ImportEngine
                 line_no INTEGER PRIMARY KEY,
                 reason VARCHAR(64) NOT NULL,
                 error_detail TEXT NOT NULL,
-                email TEXT NOT NULL DEFAULT '',
-                first_name TEXT NOT NULL DEFAULT '',
-                last_name TEXT NOT NULL DEFAULT '',
-                course_code TEXT NOT NULL DEFAULT '',
-                role TEXT NOT NULL DEFAULT '',
-                status TEXT NOT NULL DEFAULT ''
+                email_hint TEXT NOT NULL,
+                first_name_hint TEXT NOT NULL,
+                last_name_hint TEXT NOT NULL,
+                course_code_hint TEXT NOT NULL,
+                role_hint TEXT NOT NULL,
+                status_hint TEXT NOT NULL
             ) ON COMMIT DROP
             SQL,
         );
@@ -203,12 +203,12 @@ final class ImportEngine
                     'line_no' => $row['line'],
                     'reason' => ($validation->reason ?? ReasonCode::MissingField)->value,
                     'error_detail' => implode('; ', $validation->errors),
-                    'email' => $this->truncatePreviewField(trim($mapped['email'] ?? ''), 320),
-                    'first_name' => $this->truncatePreviewField(trim($mapped['first_name'] ?? ''), 255),
-                    'last_name' => $this->truncatePreviewField(trim($mapped['last_name'] ?? ''), 255),
-                    'course_code' => $this->truncatePreviewField(trim($mapped['course_code'] ?? ''), 64),
-                    'role' => $this->truncatePreviewField(trim($mapped['role'] ?? ''), 64),
-                    'status' => $this->truncatePreviewField(trim($mapped['status'] ?? ''), 64),
+                    'email_hint' => $this->truncatePreviewField(trim($mapped['email'] ?? ''), 320),
+                    'first_name_hint' => $this->truncatePreviewField(trim($mapped['first_name'] ?? ''), 255),
+                    'last_name_hint' => $this->truncatePreviewField(trim($mapped['last_name'] ?? ''), 255),
+                    'course_code_hint' => $this->truncatePreviewField(trim($mapped['course_code'] ?? ''), 64),
+                    'role_hint' => $this->truncatePreviewField(trim($mapped['role'] ?? ''), 64),
+                    'status_hint' => $this->truncatePreviewField(trim($mapped['status'] ?? ''), 64),
                 ];
                 if (count($invalidBatch) >= self::INSERT_BATCH_SIZE) {
                     $this->flushInvalidBatch($invalidBatch);
@@ -273,12 +273,12 @@ final class ImportEngine
      *     line_no: int,
      *     reason: string,
      *     error_detail: string,
-     *     email: string,
-     *     first_name: string,
-     *     last_name: string,
-     *     course_code: string,
-     *     role: string,
-     *     status: string
+     *     email_hint: string,
+     *     first_name_hint: string,
+     *     last_name_hint: string,
+     *     course_code_hint: string,
+     *     role_hint: string,
+     *     status_hint: string
      * }> $batch
      */
     private function flushInvalidBatch(array $batch): void
@@ -291,17 +291,18 @@ final class ImportEngine
             $params[] = $item['line_no'];
             $params[] = $item['reason'];
             $params[] = $item['error_detail'];
-            $params[] = $item['email'];
-            $params[] = $item['first_name'];
-            $params[] = $item['last_name'];
-            $params[] = $item['course_code'];
-            $params[] = $item['role'];
-            $params[] = $item['status'];
+            $params[] = $item['email_hint'];
+            $params[] = $item['first_name_hint'];
+            $params[] = $item['last_name_hint'];
+            $params[] = $item['course_code_hint'];
+            $params[] = $item['role_hint'];
+            $params[] = $item['status_hint'];
         }
 
         $sql = sprintf(
             'INSERT INTO _staging_invalid (
-                line_no, reason, error_detail, email, first_name, last_name, course_code, role, status
+                line_no, reason, error_detail, email_hint, first_name_hint,
+                last_name_hint, course_code_hint, role_hint, status_hint
             ) VALUES %s',
             implode(', ', $placeholders),
         );
@@ -458,10 +459,10 @@ final class ImportEngine
         $search = $searchQuery !== null ? trim($searchQuery) : '';
         if ($search !== '') {
             $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search);
-            $conditions[] = "(COALESCE(s.email, i.email, '') ILIKE :q ESCAPE '!' "
-                . "OR COALESCE(s.first_name, i.first_name, '') ILIKE :q ESCAPE '!' "
-                . "OR COALESCE(s.last_name, i.last_name, '') ILIKE :q ESCAPE '!' "
-                . "OR COALESCE(s.course_code, i.course_code, '') ILIKE :q ESCAPE '!')";
+            $conditions[] = "(COALESCE(s.email, i.email_hint, '') ILIKE :q ESCAPE '!' "
+                . "OR COALESCE(s.first_name, i.first_name_hint, '') ILIKE :q ESCAPE '!' "
+                . "OR COALESCE(s.last_name, i.last_name_hint, '') ILIKE :q ESCAPE '!' "
+                . "OR COALESCE(s.course_code, i.course_code_hint, '') ILIKE :q ESCAPE '!')";
             $params[':q'] = '%' . $escaped . '%';
         }
 
@@ -484,12 +485,12 @@ final class ImportEngine
                 c.action,
                 c.reason,
                 c.error_detail,
-                COALESCE(s.email, i.email, '') AS email,
-                COALESCE(s.first_name, i.first_name, '') AS first_name,
-                COALESCE(s.last_name, i.last_name, '') AS last_name,
-                COALESCE(s.course_code, i.course_code, '') AS course_code,
-                COALESCE(s.role, i.role, '') AS role,
-                COALESCE(s.status, i.status, '') AS status
+                COALESCE(s.email, i.email_hint, '') AS email,
+                COALESCE(s.first_name, i.first_name_hint, '') AS first_name,
+                COALESCE(s.last_name, i.last_name_hint, '') AS last_name,
+                COALESCE(s.course_code, i.course_code_hint, '') AS course_code,
+                COALESCE(s.role, i.role_hint, '') AS role,
+                COALESCE(s.status, i.status_hint, '') AS status
             %s %s
             ORDER BY c.line_no ASC
             LIMIT :limit OFFSET :offset",
