@@ -30,7 +30,7 @@ try {
     $uploadDirEnv = $_ENV['UPLOAD_DIR'] ?? getenv('UPLOAD_DIR');
     $uploadDir = is_string($uploadDirEnv) && $uploadDirEnv !== ''
         ? $uploadDirEnv
-        : __DIR__ . '/../storage/previews';
+        : sys_get_temp_dir() . '/enrolment-sync-previews';
 
     $pdo = ConnectionFactory::create(DatabaseConfig::fromEnvironment());
     $router = new ApiRouter(
