@@ -1,18 +1,21 @@
 ## Tools Used
-LLM for scaffolding, architecture planning, and test boilerplate.
+LLM for scaffolding, architecture planning, SQL staging queries, frontend boilerplate, test cases, README, and adversarial review.
 
 ## Where AI Helped
 - **Initial environment & containerization:** Setting up `docker/php/Dockerfile` (`php:8.4-cli` with `pdo_pgsql` and `composer`), `php.ini` (`memory_limit=128M`), `composer.json`, and `phpunit.xml`.
-- **Schema & CLI scaffolding:** Structuring `DatabaseConfig`, `ConnectionFactory`, `SchemaManager`, and `bin/sync create-schema` to comply with PSR-12 and `strict_types`.
+- **Schema, CLI & import core:** Structuring `DatabaseConfig`, `ConnectionFactory`, `SchemaManager`, `bin/sync`, and PostgreSQL `TEMP TABLE` batching/classification in `ImportEngine`.
+- **HTTP API, Web UI & MCP server:** Building `ApiRouter`, `PreviewStorage`, the React + TypeScript (Vite) interface in `web/`, and the token-gated stdio MCP server (`bin/mcp`).
 
 ## Where AI Output Was Wrong / Needed Correcting
 
-### CONSTRAINT chk_enrolments_dates did not check ends_at == starts_at
-- **Fix:** In src/Database/SchemaManager.php, change CONSTRAINT chk_enrolments_dates CHECK (ends_at >= starts_at) to CONSTRAINT chk_enrolments_dates CHECK (ends_at > starts_at)
+### 1. `CONSTRAINT chk_enrolments_dates` allowed zero-duration enrolments (`ends_at == starts_at`)
+- **How I caught it:** Manual review of the generated DDL in `SchemaManager.php` against the `ends_before_start` validation rule.
+- **Fix:** Changed `CONSTRAINT chk_enrolments_dates CHECK (ends_at >= starts_at)` to `CONSTRAINT chk_enrolments_dates CHECK (ends_at > starts_at)` in `src/Database/SchemaManager.php` (matching `RowValidator`, which rejects `$endsAt <= $startsAt`).
 
-### Default preview uploads can cause permission issues and pollute repository working tree
-- **Fix:** In public/index.php, change : __DIR__ . '/../storage/previews'; to : sys_get_temp_dir() . '/enrolment-sync-previews';
+### 2. Default preview upload path risked container permission errors and repo clutter
+- **How I caught it:** Reviewing `public/index.php` and considering how Docker bind-mounts `./:/app` with non-root permissions and how `PreviewStorage` retains uploaded CSVs/rejects after `apply`.
+- **Fix:** Changed the `UPLOAD_DIR` fallback in `public/index.php` from `__DIR__ . '/../storage/previews'` to `sys_get_temp_dir() . '/enrolment-sync-previews'`, keeping transient files in container temp space and matching `ApiRouterTest`.
 
-### testImports200kRowsWithinMemoryConstraint test is not isolated
-- **Context:** The test only check the memory peak usage not to exceed 128M. Previous tests can already occupies some of the memory usage which results in this test does not accurately measure the memory usage of the import process.
-- **Fix:** Isolate the import operation into its own process with 32M limit
+### 3. `testImports200kRowsWithinMemoryConstraint` did not isolate process memory
+- **How I caught it:** Reviewing the test and noticing `memory_get_peak_usage(true)` inside PHPUnit includes memory allocated by PHPUnit itself and earlier tests, rather than measuring the import command cleanly in isolation (and only tested `execute()`, not `--dry-run --format=json`).
+- **Fix:** Rewrote the test in `tests/Import/ImportEngineTest.php` to execute `php -d memory_limit=32M bin/sync import` in separate subprocesses for both `--dry-run --format=json` and real apply, verifying 200,000 rows succeed well below the `128M` limit.
