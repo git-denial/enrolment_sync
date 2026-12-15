@@ -70,6 +70,53 @@ final class ImportEngine
         }
     }
 
+    public function preview(
+        string $csvPath,
+        ?string $actionFilter = null,
+        ?string $reasonFilter = null,
+        ?string $searchQuery = null,
+        int $limit = 100,
+        int $offset = 0,
+        ?string $rejectsCsvPath = null,
+    ): PreviewPage {
+        $this->assertSchemaExists();
+        $stream = $this->csvReader->stream($csvPath);
+
+        $safeLimit = max(1, min(500, $limit));
+        $safeOffset = max(0, $offset);
+
+        $this->pdo->beginTransaction();
+        try {
+            $this->createStagingTables();
+            $totalRows = $this->loadCsvIntoStaging($stream['rows']);
+            $this->classifyStagingRows();
+
+            $summary = $this->fetchSummary($totalRows, true);
+
+            if ($rejectsCsvPath !== null) {
+                $this->writeRejectsCsv($csvPath, $stream['headers'], $rejectsCsvPath);
+            }
+
+            $page = $this->queryPreviewPage(
+                $summary,
+                $actionFilter,
+                $reasonFilter,
+                $searchQuery,
+                $safeLimit,
+                $safeOffset,
+            );
+
+            $this->pdo->rollBack();
+
+            return $page;
+        } catch (Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
     private function assertSchemaExists(): void
     {
         $table = $this->pdo->query("SELECT to_regclass('public.enrolments')")->fetchColumn();
@@ -105,7 +152,13 @@ final class ImportEngine
             CREATE TEMP TABLE _staging_invalid (
                 line_no INTEGER PRIMARY KEY,
                 reason VARCHAR(64) NOT NULL,
-                error_detail TEXT NOT NULL
+                error_detail TEXT NOT NULL,
+                email TEXT NOT NULL DEFAULT '',
+                first_name TEXT NOT NULL DEFAULT '',
+                last_name TEXT NOT NULL DEFAULT '',
+                course_code TEXT NOT NULL DEFAULT '',
+                role TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT ''
             ) ON COMMIT DROP
             SQL,
         );
@@ -145,10 +198,17 @@ final class ImportEngine
                     $validBatch = [];
                 }
             } else {
+                $mapped = $row['mapped'];
                 $invalidBatch[] = [
                     'line_no' => $row['line'],
                     'reason' => ($validation->reason ?? ReasonCode::MissingField)->value,
                     'error_detail' => implode('; ', $validation->errors),
+                    'email' => $this->truncatePreviewField(trim($mapped['email'] ?? ''), 320),
+                    'first_name' => $this->truncatePreviewField(trim($mapped['first_name'] ?? ''), 255),
+                    'last_name' => $this->truncatePreviewField(trim($mapped['last_name'] ?? ''), 255),
+                    'course_code' => $this->truncatePreviewField(trim($mapped['course_code'] ?? ''), 64),
+                    'role' => $this->truncatePreviewField(trim($mapped['role'] ?? ''), 64),
+                    'status' => $this->truncatePreviewField(trim($mapped['status'] ?? ''), 64),
                 ];
                 if (count($invalidBatch) >= self::INSERT_BATCH_SIZE) {
                     $this->flushInvalidBatch($invalidBatch);
@@ -209,7 +269,17 @@ final class ImportEngine
     }
 
     /**
-     * @param list<array{line_no: int, reason: string, error_detail: string}> $batch
+     * @param list<array{
+     *     line_no: int,
+     *     reason: string,
+     *     error_detail: string,
+     *     email: string,
+     *     first_name: string,
+     *     last_name: string,
+     *     course_code: string,
+     *     role: string,
+     *     status: string
+     * }> $batch
      */
     private function flushInvalidBatch(array $batch): void
     {
@@ -217,14 +287,22 @@ final class ImportEngine
         $params = [];
 
         foreach ($batch as $item) {
-            $placeholders[] = '(?, ?, ?)';
+            $placeholders[] = '(?, ?, ?, ?, ?, ?, ?, ?, ?)';
             $params[] = $item['line_no'];
             $params[] = $item['reason'];
             $params[] = $item['error_detail'];
+            $params[] = $item['email'];
+            $params[] = $item['first_name'];
+            $params[] = $item['last_name'];
+            $params[] = $item['course_code'];
+            $params[] = $item['role'];
+            $params[] = $item['status'];
         }
 
         $sql = sprintf(
-            'INSERT INTO _staging_invalid (line_no, reason, error_detail) VALUES %s',
+            'INSERT INTO _staging_invalid (
+                line_no, reason, error_detail, email, first_name, last_name, course_code, role, status
+            ) VALUES %s',
             implode(', ', $placeholders),
         );
 
@@ -351,6 +429,104 @@ final class ImportEngine
             skipped: (int) ($row['skipped_count'] ?? 0),
             conflict: (int) ($row['conflict_count'] ?? 0),
             dryRun: $dryRun,
+        );
+    }
+
+    private function queryPreviewPage(
+        ImportSummary $summary,
+        ?string $actionFilter,
+        ?string $reasonFilter,
+        ?string $searchQuery,
+        int $limit,
+        int $offset,
+    ): PreviewPage {
+        $conditions = [];
+        $params = [];
+
+        $action = $actionFilter !== null ? trim($actionFilter) : '';
+        if ($action !== '' && $action !== 'all') {
+            $conditions[] = 'c.action = :action';
+            $params[':action'] = $action;
+        }
+
+        $reason = $reasonFilter !== null ? trim($reasonFilter) : '';
+        if ($reason !== '' && $reason !== 'all') {
+            $conditions[] = 'c.reason = :reason';
+            $params[':reason'] = $reason;
+        }
+
+        $search = $searchQuery !== null ? trim($searchQuery) : '';
+        if ($search !== '') {
+            $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search);
+            $conditions[] = "(COALESCE(s.email, i.email, '') ILIKE :q ESCAPE '!' "
+                . "OR COALESCE(s.first_name, i.first_name, '') ILIKE :q ESCAPE '!' "
+                . "OR COALESCE(s.last_name, i.last_name, '') ILIKE :q ESCAPE '!' "
+                . "OR COALESCE(s.course_code, i.course_code, '') ILIKE :q ESCAPE '!')";
+            $params[':q'] = '%' . $escaped . '%';
+        }
+
+        $where = $conditions !== [] ? 'WHERE ' . implode(' AND ', $conditions) : '';
+        $joins = 'FROM _staging_classified c '
+            . 'LEFT JOIN _staging_enrolments s ON s.line_no = c.line_no '
+            . 'LEFT JOIN _staging_invalid i ON i.line_no = c.line_no';
+
+        if ($conditions === []) {
+            $filteredTotal = $summary->totalRows;
+        } else {
+            $countStmt = $this->pdo->prepare('SELECT COUNT(*) ' . $joins . ' ' . $where);
+            $countStmt->execute($params);
+            $filteredTotal = (int) $countStmt->fetchColumn();
+        }
+
+        $sql = sprintf(
+            "SELECT
+                c.line_no,
+                c.action,
+                c.reason,
+                c.error_detail,
+                COALESCE(s.email, i.email, '') AS email,
+                COALESCE(s.first_name, i.first_name, '') AS first_name,
+                COALESCE(s.last_name, i.last_name, '') AS last_name,
+                COALESCE(s.course_code, i.course_code, '') AS course_code,
+                COALESCE(s.role, i.role, '') AS role,
+                COALESCE(s.status, i.status, '') AS status
+            %s %s
+            ORDER BY c.line_no ASC
+            LIMIT :limit OFFSET :offset",
+            $joins,
+            $where,
+        );
+
+        $stmt = $this->pdo->prepare($sql);
+        foreach ($params as $key => $value) {
+            $stmt->bindValue($key, $value);
+        }
+        $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
+        $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+        $stmt->execute();
+
+        $rows = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $rows[] = [
+                'line' => (int) $row['line_no'],
+                'action' => (string) $row['action'],
+                'reason' => (string) $row['reason'],
+                'error_detail' => $row['error_detail'] !== null ? (string) $row['error_detail'] : null,
+                'email' => (string) $row['email'],
+                'first_name' => (string) $row['first_name'],
+                'last_name' => (string) $row['last_name'],
+                'course_code' => (string) $row['course_code'],
+                'role' => (string) $row['role'],
+                'status' => (string) $row['status'],
+            ];
+        }
+
+        return new PreviewPage(
+            summary: $summary,
+            filteredTotal: $filteredTotal,
+            limit: $limit,
+            offset: $offset,
+            rows: $rows,
         );
     }
 
@@ -519,5 +695,10 @@ final class ImportEngine
             ':skipped_count' => $summary->skipped,
             ':conflict_count' => $summary->conflict,
         ]);
+    }
+
+    private function truncatePreviewField(string $value, int $maxLength): string
+    {
+        return mb_substr($value, 0, $maxLength, 'UTF-8');
     }
 }
