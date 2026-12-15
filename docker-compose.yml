@@ -32,15 +32,42 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    command: ["php", "-S", "0.0.0.0:8000", "-t", "public"]
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@fsockopen('127.0.0.1', 8000) ? 0 : 1);"]
+      interval: 5s
+      retries: 15
+    command:
+      - sh
+      - -c
+      - |
+        if [ ! -f vendor/autoload.php ]; then
+          composer install --no-interaction --prefer-dist
+        fi
+        php bin/sync create-schema
+        exec php -S 0.0.0.0:8000 -t public
 
   web:
     image: node:22
     working_dir: /app/web
     volumes:
       - ./:/app
-    # Will be replaced with Vite dev server once web/ is scaffolded.
-    command: ["node", "-v"]
+      - web_node_modules:/app/web/node_modules
+    ports:
+      - "${WEB_PORT:-5173}:5173"
+    environment:
+      VITE_API_PROXY_TARGET: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    command:
+      - sh
+      - -c
+      - |
+        if [ ! -x node_modules/.bin/vite ] || [ ! -x node_modules/.bin/tsc ]; then
+          npm install --no-audit --no-fund
+        fi
+        exec npm run dev -- --host 0.0.0.0 --port 5173
 
 volumes:
   dbdata:
+  web_node_modules:
