@@ -1,0 +1,26 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+require __DIR__ . '/../vendor/autoload.php';
+
+use EnrolmentSync\Config\DatabaseConfig;
+use EnrolmentSync\Database\ConnectionFactory;
+use EnrolmentSync\Import\AucklandTimeParser;
+use EnrolmentSync\Import\CsvReader;
+use EnrolmentSync\Import\FieldNormaliser;
+use EnrolmentSync\Import\ImportEngine;
+use EnrolmentSync\Import\RowValidator;
+use EnrolmentSync\Mcp\ApprovalTokenStore;
+use EnrolmentSync\Mcp\McpServer;
+
+$pdo = ConnectionFactory::create(DatabaseConfig::fromEnvironment());
+$engine = new ImportEngine(
+    $pdo,
+    new CsvReader(),
+    new RowValidator(new FieldNormaliser(), new AucklandTimeParser()),
+);
+$tokens = new ApprovalTokenStore(sys_get_temp_dir() . '/enrolment-sync-mcp-tokens');
+
+(new McpServer($engine, $tokens))->run();
