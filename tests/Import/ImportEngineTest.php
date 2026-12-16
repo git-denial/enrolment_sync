@@ -262,6 +262,58 @@ final class ImportEngineTest extends TestCase
         self::assertSame(200000, $count);
     }
 
+    public function testAbsentDatabaseRowsRemainUntouchedOnPartialImport(): void
+    {
+        $csv1 = $this->writeTempCsv(implode("\n", [
+            'email,first_name,last_name,course_code,role,starts_at,ends_at,status,source_updated_at',
+            'user1@x.com,One,User,CS101,student,2026-03-01T09:00:00,2026-11-01T17:00:00,active,2026-02-20T09:00:00',
+            'user2@x.com,Two,User,CS101,teacher,2026-03-01T09:00:00,2026-11-01T17:00:00,active,2026-02-20T09:00:00',
+        ]));
+
+        $first = $this->engine->execute($csv1, false);
+        self::assertSame(2, $first->created);
+
+        $csv2 = $this->writeTempCsv(implode("\n", [
+            'email,first_name,last_name,course_code,role,starts_at,ends_at,status,source_updated_at',
+            'user1@x.com,One,User,CS101,student,2026-03-01T09:00:00,2026-11-01T17:00:00,suspended,2026-02-25T09:00:00',
+        ]));
+
+        $second = $this->engine->execute($csv2, false);
+        self::assertSame(1, $second->updated);
+
+        $rows = $this->pdo
+            ->query('SELECT email, status FROM enrolments ORDER BY email')
+            ->fetchAll(PDO::FETCH_KEY_PAIR);
+
+        self::assertSame([
+            'user1@x.com' => 'suspended',
+            'user2@x.com' => 'active',
+        ], $rows);
+    }
+
+    public function testRoleCanBeUpdatedAcrossSeparateNonConflictingImports(): void
+    {
+        $csv1 = $this->writeTempCsv(implode("\n", [
+            'email,first_name,last_name,course_code,role,starts_at,ends_at,status,source_updated_at',
+            'u1@x.com,Jane,Doe,CS101,student,2026-03-01T09:00:00,2026-11-01T17:00:00,active,2026-02-20T09:00:00',
+        ]));
+        self::assertSame(1, $this->engine->execute($csv1, false)->created);
+
+        $csv2 = $this->writeTempCsv(implode("\n", [
+            'email,first_name,last_name,course_code,role,starts_at,ends_at,status,source_updated_at',
+            'u1@x.com,Jane,Doe,CS101,teacher,2026-03-01T09:00:00,2026-11-01T17:00:00,active,2026-02-25T09:00:00',
+        ]));
+        $res = $this->engine->execute($csv2, false);
+
+        self::assertSame(0, $res->created);
+        self::assertSame(1, $res->updated);
+        self::assertSame(1, (int) $this->pdo->query('SELECT COUNT(*) FROM enrolments')->fetchColumn());
+        self::assertSame(
+            'teacher',
+            $this->pdo->query("SELECT role FROM enrolments WHERE email = 'u1@x.com'")->fetchColumn(),
+        );
+    }
+
     private function writeTempCsv(string $contents): string
     {
         $path = tempnam(sys_get_temp_dir(), 'csv_');

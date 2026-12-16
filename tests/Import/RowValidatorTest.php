@@ -102,7 +102,7 @@ final class RowValidatorTest extends TestCase
         self::assertSame(ReasonCode::BadDate, $result->reason);
     }
 
-    public function testRejectsEndsBeforeOrEqualToStart(): void
+    public function testRejectsEndsEqualToStart(): void
     {
         $result = $this->validator->validate([
             'email' => 'user1@example.com',
@@ -111,6 +111,24 @@ final class RowValidatorTest extends TestCase
             'course_code' => 'PHY210',
             'role' => 'student',
             'starts_at' => '2026-03-11T09:00:00',
+            'ends_at' => '2026-03-11T09:00:00',
+            'status' => 'active',
+            'source_updated_at' => '2026-02-11T08:00:00',
+        ]);
+
+        self::assertFalse($result->valid);
+        self::assertSame(ReasonCode::EndsBeforeStart, $result->reason);
+    }
+
+    public function testRejectsEndsBeforeStart(): void
+    {
+        $result = $this->validator->validate([
+            'email' => 'user1@example.com',
+            'first_name' => 'Linh',
+            'last_name' => 'Nakamura',
+            'course_code' => 'PHY210',
+            'role' => 'student',
+            'starts_at' => '2026-11-11T17:00:00',
             'ends_at' => '2026-03-11T09:00:00',
             'status' => 'active',
             'source_updated_at' => '2026-02-11T08:00:00',
