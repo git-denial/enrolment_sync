@@ -54,7 +54,7 @@ final class RowValidator
         $firstName = $this->normaliser->normaliseName($trimmed['first_name']);
         if (mb_strlen($firstName, 'UTF-8') > 255) {
             $recordFailure(
-                ReasonCode::FieldTooLong,
+                ReasonCode::MissingField,
                 'first_name exceeds maximum length of 255 characters',
             );
         }
@@ -62,7 +62,7 @@ final class RowValidator
         $lastName = $this->normaliser->normaliseName($trimmed['last_name']);
         if (mb_strlen($lastName, 'UTF-8') > 255) {
             $recordFailure(
-                ReasonCode::FieldTooLong,
+                ReasonCode::MissingField,
                 'last_name exceeds maximum length of 255 characters',
             );
         }
@@ -70,7 +70,7 @@ final class RowValidator
         $courseCode = $this->normaliser->normaliseCourseCode($trimmed['course_code']);
         if (mb_strlen($courseCode, 'UTF-8') > 64) {
             $recordFailure(
-                ReasonCode::FieldTooLong,
+                ReasonCode::MissingField,
                 'course_code exceeds maximum length of 64 characters',
             );
         }
